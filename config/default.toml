@@ -80,6 +80,34 @@ name = "SvrUnlockAllOn"
 address = 0x8216B2AC
 jump_address_on_true = 0x8216B338
 
+# Skip intros (src/skip_intros.cpp): the legal screen's shown state (sub_8228D900) about to compare
+# its frame count with its 300-frame minimum (cmpwi r11,300).
+[[midasm_hook]]
+name = "SvrSkipIntrosLegalHook"
+address = 0x8228D918
+registers = ["r11"]
+
+# The notice screen's shown state (sub_8228D710) about to test the frames left of its 180-frame
+# minimum (cmpwi r11,0 after lwz r11,536(r31)).
+[[midasm_hook]]
+name = "SvrSkipIntrosNoticeHook"
+address = 0x8228D73C
+registers = ["r11"]
+
+# The logo scene's create function (sub_8228D0F8, movies\logo.bik): true returns r3 = 0 (no
+# scene; the sequencer goes on to the title screen).
+[[midasm_hook]]
+name = "SvrSkipIntrosLogoHook"
+address = 0x8228D0F8
+registers = ["r3"]
+return_on_true = true
+
+# The title screen's create function (sub_8228C2D0): logs when the title screen first comes.
+[[midasm_hook]]
+name = "SvrSkipIntrosTitleHook"
+address = 0x8228C2D0
+registers = []
+
 [functions]
 # Branch targets analysis left outside any function (codegen UnresolvedCall).
 0x828C6080 = {}

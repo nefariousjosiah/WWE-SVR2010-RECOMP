@@ -225,7 +225,7 @@ index 696ff48..17412e9 100644
    std::unique_ptr<ui::vulkan::VulkanUploadBufferPool> uniform_buffer_pool_;
  
 diff --git a/include/rex/input/input_system.h b/include/rex/input/input_system.h
-index 1cb3faa..f188cde 100644
+index 1cb3faa..75fd1f1 100644
 --- a/include/rex/input/input_system.h
 +++ b/include/rex/input/input_system.h
 @@ -11,6 +11,7 @@
@@ -247,6 +247,18 @@ index 1cb3faa..f188cde 100644
    std::vector<std::unique_ptr<InputDriver>> drivers_;
  
    std::unique_ptr<DeviceAssignment> assignment_;
+@@ -71,4 +76,11 @@ class InputSystem : public system::IInputSystem {
+ /// In tool mode, only the NOP driver is added.
+ std::unique_ptr<InputSystem> CreateDefaultInputSystem(bool tool_mode);
+ 
++// SvR: which kind of gamepad the player is using (for the button pictures the game shows): the one
++// that last had a button pressed or a stick or trigger moved, else the one connected last. The
++// keyboard (and mouse) counts as one when its controller emulation (mnk_mode) gives a press.
++enum class PadFamily : int { kNone = 0, kXbox = 1, kPlayStation = 2, kKeyboard = 3 };
++PadFamily LastUsedPadFamily();
++void NoteKeyboardUsed();
++
+ }  // namespace rex::input
 diff --git a/include/rex/kernel/xam/apps/xmp_app.h b/include/rex/kernel/xam/apps/xmp_app.h
 index d939d62..ac8fe12 100644
 --- a/include/rex/kernel/xam/apps/xmp_app.h
@@ -1548,10 +1560,18 @@ index 813bb1c..173ee69 100644
      return X_ERROR_DEVICE_NOT_CONNECTED;
    }
 diff --git a/src/input/mnk/mnk_input_driver.cpp b/src/input/mnk/mnk_input_driver.cpp
-index 3f9422d..3ab9bd8 100644
+index 3f9422d..842cd0c 100644
 --- a/src/input/mnk/mnk_input_driver.cpp
 +++ b/src/input/mnk/mnk_input_driver.cpp
-@@ -21,7 +21,10 @@
+@@ -12,6 +12,7 @@
+ 
+ #include <rex/cvar.h>
+ #include <rex/input/input.h>
++#include <rex/input/input_system.h>
+ #include <rex/logging.h>
+ #include <rex/ui/keybinds.h>
+ #include <rex/ui/virtual_key.h>
+@@ -21,7 +22,10 @@
  #include <cmath>
  #include <cstdlib>
  #include <cstring>
@@ -1562,7 +1582,7 @@ index 3f9422d..3ab9bd8 100644
  
  REXCVAR_DEFINE_BOOL(mnk_mode, false, "Input", "Enable keyboard/mouse controller emulation");
  REXCVAR_DEFINE_BOOL(mnk_mouse, false, "Input",
-@@ -66,15 +69,31 @@ namespace {
+@@ -66,15 +70,31 @@ namespace {
  constexpr rex::input::DeviceId kMnkDevice = static_cast<rex::input::DeviceId>(0x4D4E4B00);
  
  // Bind values are a comma-separated list of alternatives, each optionally
@@ -1599,7 +1619,7 @@ index 3f9422d..3ab9bd8 100644
  uint8_t LiveModifiers(const bool (&key_down)[256]) {
    uint8_t mods = 0;
    if (key_down[static_cast<uint16_t>(rex::ui::VirtualKey::kShift)])
-@@ -122,18 +141,95 @@ std::string_view TrimSpaces(std::string_view s) {
+@@ -122,18 +142,95 @@ std::string_view TrimSpaces(std::string_view s) {
    return s;
  }
  
@@ -1703,7 +1723,7 @@ index 3f9422d..3ab9bd8 100644
  
  std::atomic<bool> mouse_look_active{true};
  
-@@ -200,25 +296,6 @@ bool MnkInputDriver::IsEnabled() const {
+@@ -200,25 +297,6 @@ bool MnkInputDriver::IsEnabled() const {
    return REXCVAR_GET(mnk_mode);
  }
  
@@ -1729,7 +1749,7 @@ index 3f9422d..3ab9bd8 100644
  void MnkInputDriver::EnumerateDevices(std::vector<DeviceInfo>& out) {
    // Disabled means no device at all, so it never occupies a guest user slot.
    if (!IsEnabled()) {
-@@ -274,61 +351,97 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
+@@ -274,61 +352,97 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
  
    std::lock_guard lock(state_mutex_);
  
@@ -1852,6 +1872,110 @@ index 3f9422d..3ab9bd8 100644
      ry -= INT16_MAX;
  
    if (REXCVAR_GET(mnk_mouse) && IsMouseLookActive()) {
+@@ -348,6 +462,9 @@ X_RESULT MnkInputDriver::GetDeviceState(DeviceId id, X_INPUT_STATE* out_state) {
+   };
+ 
+   packet_number_++;
++  // SvR: the keyboard is the controller in use (input_system.h), for the button pictures.
++  if (buttons || lt || rt || lx || ly || rx || ry)
++    NoteKeyboardUsed();
+ 
+   if (out_state) {
+     out_state->packet_number = packet_number_;
+diff --git a/src/input/sdl/sdl_input_driver.cpp b/src/input/sdl/sdl_input_driver.cpp
+index c7c440d..e71c83d 100644
+--- a/src/input/sdl/sdl_input_driver.cpp
++++ b/src/input/sdl/sdl_input_driver.cpp
+@@ -10,12 +10,14 @@
+  */
+ 
+ #include <array>
++#include <atomic>
+ #include <filesystem>
+ 
+ #include <rex/assert.h>
+ #include <rex/chrono/clock.h>
+ #include <rex/cvar.h>
+ #include <rex/input/flags.h>
++#include <rex/input/input_system.h>
+ #include <rex/input/sdl/sdl_input_driver.h>
+ #include <rex/logging.h>
+ #include <rex/ui/virtual_key.h>
+@@ -23,6 +25,38 @@
+ REXCVAR_DEFINE_STRING(hid_mappings_file, "gamecontrollerdb.txt", "Input",
+                       "Path to SDL gamecontroller mappings file");
+ 
++namespace rex::input {
++
++namespace {
++// SvR (input_system.h): the family of the gamepad used last.
++std::atomic<int> g_last_pad_family{int(PadFamily::kNone)};
++
++PadFamily FamilyOf(SDL_Gamepad* gamepad) {
++  switch (SDL_GetGamepadType(gamepad)) {
++    case SDL_GAMEPAD_TYPE_PS3:
++    case SDL_GAMEPAD_TYPE_PS4:
++    case SDL_GAMEPAD_TYPE_PS5:
++      return PadFamily::kPlayStation;
++    default:
++      return PadFamily::kXbox;
++  }
++}
++
++void NotePadFamily(SDL_Gamepad* gamepad) {
++  g_last_pad_family.store(int(FamilyOf(gamepad)), std::memory_order_relaxed);
++}
++}  // namespace
++
++PadFamily LastUsedPadFamily() {
++  return PadFamily(g_last_pad_family.load(std::memory_order_relaxed));
++}
++
++void NoteKeyboardUsed() {
++  g_last_pad_family.store(int(PadFamily::kKeyboard), std::memory_order_relaxed);
++}
++
++}  // namespace rex::input
++
+ namespace rex::input::sdl {
+ 
+ namespace {
+@@ -460,6 +494,7 @@ void SDLInputDriver::OnControllerDeviceAddedLocked(const SDL_Event& event) {
+   // SDL_GetGamepadPlayerIndex is deliberately ignored: on Windows it reports
+   // the XInput user index the OS assigned, which is unrelated to connection
+   // order and leaves non-XInput pads unnumbered.
++  NotePadFamily(controller);  // SvR: until a pad is used, the one connected last
+   ControllerState state = {};
+   state.sdl = controller;
+   state.id = AllocateDeviceId();
+@@ -482,6 +517,9 @@ void SDLInputDriver::OnControllerDeviceRemovedLocked(const SDL_Event& event) {
+   }
+   SDL_CloseGamepad(controllers_.at(*idx).sdl);
+   controllers_.erase(controllers_.begin() + static_cast<ptrdiff_t>(*idx));
++  // SvR: the pictures follow a pad still connected (none left: as they were).
++  if (!controllers_.empty())
++    NotePadFamily(controllers_.back().sdl);
+ 
+   // LEDs only. Guest user assignment does not shift, because InputSystem holds
+   // each device's ordinal.
+@@ -522,6 +560,9 @@ void SDLInputDriver::OnControllerDeviceAxisMotionLocked(const SDL_Event& event)
+       break;
+   }
+   controllers_.at(*idx).state_changed = true;
++  // SvR: a stick pushed or a trigger pulled (not resting jitter) makes this the pad in use.
++  if (event.gaxis.value > 16000 || event.gaxis.value < -16000)
++    NotePadFamily(controllers_.at(*idx).sdl);
+ }
+ 
+ void SDLInputDriver::OnControllerDeviceButtonChangedLocked(const SDL_Event& event) {
+@@ -577,6 +618,7 @@ void SDLInputDriver::OnControllerDeviceButtonChangedLocked(const SDL_Event& even
+   auto xbutton = xbutton_lookup.at(event.gbutton.button);
+   // Pressed or released?
+   if (event.gbutton.down) {
++    NotePadFamily(controller.sdl);  // SvR: the pad in use
+     if (xbutton == X_INPUT_GAMEPAD_GUIDE && !REXCVAR_GET(guide_button)) {
+       return;
+     }
 diff --git a/src/kernel/xam/apps/xmp_app.cpp b/src/kernel/xam/apps/xmp_app.cpp
 index a5e9088..97c4bb9 100644
 --- a/src/kernel/xam/apps/xmp_app.cpp
@@ -2203,6 +2327,109 @@ index 1fda053..cbe2b86 100644
  }
  
  u32 XamGetCurrentTitleId_entry() {
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_debug.cpp b/src/kernel/xboxkrnl/xboxkrnl_debug.cpp
+index 670c446..45853e8 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_debug.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_debug.cpp
+@@ -22,11 +22,55 @@
+ #include <rex/system/xthread.h>
+ #include <rex/system/xtypes.h>
+ 
++#include <atomic>
++#include <cstdio>
++#include <string>
++
+ namespace rex::kernel::xboxkrnl {
+ using namespace rex::system;
+ 
++namespace {
++// What stopped the game (one of the breaks below; with no debugger attached the break ends the
++// process), with the guest code that got there: the link register, then the return addresses up
++// the stack (each frame's back chain at 0(r1), its caller's saved LR 8 bytes below that), within
++// the thread's stack (its PCR's stack base is the top). Logged as an error and flushed.
++void LogGuestBreak(const std::string& what) {
++  std::string trail;
++  auto* thread = XThread::GetCurrentThread();
++  auto* ctx = thread && thread->thread_state() ? thread->thread_state()->context() : nullptr;
++  if (ctx) {
++    char buf[32];
++    std::snprintf(buf, sizeof(buf), " lr %08X | stack", static_cast<uint32_t>(ctx->lr));
++    trail = buf;
++    auto* mem = REX_KERNEL_MEMORY();
++    const auto* pcr = mem->TranslateVirtual<const X_KPCR*>(thread->pcr_ptr());
++    const uint32_t top = pcr ? uint32_t(pcr->stack_base_ptr) : 0;
++    uint32_t sp = ctx->r1.u32;
++    for (int i = 0; i < 16 && sp && sp + 4 <= top; ++i) {
++      const uint32_t caller_sp = *mem->TranslateVirtual<const rex::be<uint32_t>*>(sp);
++      if (caller_sp <= sp || caller_sp > top)
++        break;
++      const uint32_t saved_lr = *mem->TranslateVirtual<const rex::be<uint32_t>*>(caller_sp - 8);
++      std::snprintf(buf, sizeof(buf), " %08X", saved_lr);
++      trail += buf;
++      sp = caller_sp;
++    }
++  }
++  REXKRNL_ERROR("Guest break: {}{}", what, trail);
++  rex::FlushLogging();
++}
++}  // namespace
++
+ void DbgBreakPoint_entry() {
+-  rex::debug::Break();
++  // With no debugger attached there is nothing to break into, and the break would end the game: it
++  // carries on instead, as a retail console does. (SvR 2010's job wait, sub_8220FDF8, calls it when
++  // a job it waited for hasn't set its done flag yet: Road to WrestleMania with a created superstar
++  // crashed there, issue #13.)
++  static std::atomic<uint32_t> s_count{0};
++  if (s_count.fetch_add(1, std::memory_order_relaxed) < 16)
++    LogGuestBreak("DbgBreakPoint (no debugger attached: carrying on)");
++  if (rex::debug::IsDebuggerAttached())
++    rex::debug::Break();
+ }
+ 
+ // https://msdn.microsoft.com/en-us/library/xcb2z8hs.aspx
+@@ -123,6 +167,18 @@ void HandleCppException(ppc_ptr_t<X_EXCEPTION_RECORD> record) {
+   auto catchable_types = REX_KERNEL_MEMORY()->TranslateVirtual<x_s__CatchableTypeArray*>(
+       throw_info->catchable_type_array_ptr);
+ 
++  // The thrown type's name: its TypeDescriptor (vftable, spare, then the decorated name).
++  std::string type = "?";
++  if (catchable_types->number_catchable_types > 0) {
++    auto* catchable = REX_KERNEL_MEMORY()->TranslateVirtual<x_s__CatchableType*>(
++        catchable_types->catchable_type_ptrs[0]);
++    if (catchable->type_ptr)
++      type = REX_KERNEL_MEMORY()->TranslateVirtual<const char*>(catchable->type_ptr + 8);
++  }
++  char buf[96];
++  std::snprintf(buf, sizeof(buf), " (object %08X, vftable %08X)", uint32_t(thrown_ptr),
++                uint32_t(vftable_ptr));
++  LogGuestBreak("C++ exception " + type + buf);
+   rex::debug::Break();
+ }
+ 
+@@ -140,6 +196,11 @@ void RtlRaiseException_entry(ppc_ptr_t<X_EXCEPTION_RECORD> record) {
+ 
+   // TODO(benvanik): unwinding.
+   // This is going to suck.
++  char buf[96];
++  std::snprintf(buf, sizeof(buf), "RtlRaiseException 0x%08X flags %08X address %08X",
++                uint32_t(record->code), uint32_t(record->exception_flags),
++                uint32_t(record->exception_address));
++  LogGuestBreak(buf);
+   rex::debug::Break();
+ }
+ 
+@@ -147,6 +208,10 @@ void KeBugCheckEx_entry(u32 code, u32 param1, u32 param2, u32 param3, u32 param4
+   REXKRNL_DEBUG("*** STOP: 0x{:08X} (0x{:08X}, 0x{:08X}, 0x{:08X}, 0x{:08X})", code, param1, param2,
+                 param3, param4);
+   fflush(stdout);
++  char buf[96];
++  std::snprintf(buf, sizeof(buf), "KeBugCheckEx 0x%08X (%08X, %08X, %08X, %08X)", uint32_t(code),
++                uint32_t(param1), uint32_t(param2), uint32_t(param3), uint32_t(param4));
++  LogGuestBreak(buf);
+   rex::debug::Break();
+   assert_always();
+ }
 diff --git a/src/system/runtime.cpp b/src/system/runtime.cpp
 index c10694c..ffdaddc 100644
 --- a/src/system/runtime.cpp
@@ -2451,106 +2678,3 @@ index b94fe9e..7199826 100644
      immediate_drawer_ = OnCreateImmediateDrawer();
      if (immediate_drawer_) {
        SetupOverlays(/*presenter=*/nullptr, immediate_drawer_.get());
-diff --git a/src/kernel/xboxkrnl/xboxkrnl_debug.cpp b/src/kernel/xboxkrnl/xboxkrnl_debug.cpp
-index 670c446..45853e8 100644
---- a/src/kernel/xboxkrnl/xboxkrnl_debug.cpp
-+++ b/src/kernel/xboxkrnl/xboxkrnl_debug.cpp
-@@ -22,11 +22,55 @@
- #include <rex/system/xthread.h>
- #include <rex/system/xtypes.h>
- 
-+#include <atomic>
-+#include <cstdio>
-+#include <string>
-+
- namespace rex::kernel::xboxkrnl {
- using namespace rex::system;
- 
-+namespace {
-+// What stopped the game (one of the breaks below; with no debugger attached the break ends the
-+// process), with the guest code that got there: the link register, then the return addresses up
-+// the stack (each frame's back chain at 0(r1), its caller's saved LR 8 bytes below that), within
-+// the thread's stack (its PCR's stack base is the top). Logged as an error and flushed.
-+void LogGuestBreak(const std::string& what) {
-+  std::string trail;
-+  auto* thread = XThread::GetCurrentThread();
-+  auto* ctx = thread && thread->thread_state() ? thread->thread_state()->context() : nullptr;
-+  if (ctx) {
-+    char buf[32];
-+    std::snprintf(buf, sizeof(buf), " lr %08X | stack", static_cast<uint32_t>(ctx->lr));
-+    trail = buf;
-+    auto* mem = REX_KERNEL_MEMORY();
-+    const auto* pcr = mem->TranslateVirtual<const X_KPCR*>(thread->pcr_ptr());
-+    const uint32_t top = pcr ? uint32_t(pcr->stack_base_ptr) : 0;
-+    uint32_t sp = ctx->r1.u32;
-+    for (int i = 0; i < 16 && sp && sp + 4 <= top; ++i) {
-+      const uint32_t caller_sp = *mem->TranslateVirtual<const rex::be<uint32_t>*>(sp);
-+      if (caller_sp <= sp || caller_sp > top)
-+        break;
-+      const uint32_t saved_lr = *mem->TranslateVirtual<const rex::be<uint32_t>*>(caller_sp - 8);
-+      std::snprintf(buf, sizeof(buf), " %08X", saved_lr);
-+      trail += buf;
-+      sp = caller_sp;
-+    }
-+  }
-+  REXKRNL_ERROR("Guest break: {}{}", what, trail);
-+  rex::FlushLogging();
-+}
-+}  // namespace
-+
- void DbgBreakPoint_entry() {
--  rex::debug::Break();
-+  // With no debugger attached there is nothing to break into, and the break would end the game: it
-+  // carries on instead, as a retail console does. (SvR 2010's job wait, sub_8220FDF8, calls it when
-+  // a job it waited for hasn't set its done flag yet: Road to WrestleMania with a created superstar
-+  // crashed there, issue #13.)
-+  static std::atomic<uint32_t> s_count{0};
-+  if (s_count.fetch_add(1, std::memory_order_relaxed) < 16)
-+    LogGuestBreak("DbgBreakPoint (no debugger attached: carrying on)");
-+  if (rex::debug::IsDebuggerAttached())
-+    rex::debug::Break();
- }
- 
- // https://msdn.microsoft.com/en-us/library/xcb2z8hs.aspx
-@@ -123,6 +167,18 @@ void HandleCppException(ppc_ptr_t<X_EXCEPTION_RECORD> record) {
-   auto catchable_types = REX_KERNEL_MEMORY()->TranslateVirtual<x_s__CatchableTypeArray*>(
-       throw_info->catchable_type_array_ptr);
- 
-+  // The thrown type's name: its TypeDescriptor (vftable, spare, then the decorated name).
-+  std::string type = "?";
-+  if (catchable_types->number_catchable_types > 0) {
-+    auto* catchable = REX_KERNEL_MEMORY()->TranslateVirtual<x_s__CatchableType*>(
-+        catchable_types->catchable_type_ptrs[0]);
-+    if (catchable->type_ptr)
-+      type = REX_KERNEL_MEMORY()->TranslateVirtual<const char*>(catchable->type_ptr + 8);
-+  }
-+  char buf[96];
-+  std::snprintf(buf, sizeof(buf), " (object %08X, vftable %08X)", uint32_t(thrown_ptr),
-+                uint32_t(vftable_ptr));
-+  LogGuestBreak("C++ exception " + type + buf);
-   rex::debug::Break();
- }
- 
-@@ -140,6 +196,11 @@ void RtlRaiseException_entry(ppc_ptr_t<X_EXCEPTION_RECORD> record) {
- 
-   // TODO(benvanik): unwinding.
-   // This is going to suck.
-+  char buf[96];
-+  std::snprintf(buf, sizeof(buf), "RtlRaiseException 0x%08X flags %08X address %08X",
-+                uint32_t(record->code), uint32_t(record->exception_flags),
-+                uint32_t(record->exception_address));
-+  LogGuestBreak(buf);
-   rex::debug::Break();
- }
- 
-@@ -147,6 +208,10 @@ void KeBugCheckEx_entry(u32 code, u32 param1, u32 param2, u32 param3, u32 param4
-   REXKRNL_DEBUG("*** STOP: 0x{:08X} (0x{:08X}, 0x{:08X}, 0x{:08X}, 0x{:08X})", code, param1, param2,
-                 param3, param4);
-   fflush(stdout);
-+  char buf[96];
-+  std::snprintf(buf, sizeof(buf), "KeBugCheckEx 0x%08X (%08X, %08X, %08X, %08X)", uint32_t(code),
-+                uint32_t(param1), uint32_t(param2), uint32_t(param3), uint32_t(param4));
-+  LogGuestBreak(buf);
-   rex::debug::Break();
-   assert_always();
- }
