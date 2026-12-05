@@ -36,8 +36,9 @@ to run well on today's hardware.
 - **60 fps,** using the game's own 60 fps mode so everything plays at the right speed.
 - **480p up to 8K:** Auto picks 1440p on 1080p and 1440p screens, 4K on 4K screens and 720p on the
   Steam Deck and laptops' built-in graphics; 480p helps weak graphics cards, 8K needs a top-end one.
-  The console's edge blur and its background blur (depth of field) are off for a sharp image; both
-  are settings.
+  The console's edge blur is off for a sharp image (a setting). SvR 2010 has no depth of field
+  during matches, unlike SvR 2008, so the crowd is sharp either way: the **Background blur** setting
+  only affects the few places outside matches where the game uses it.
 - **Wide screens (experimental):** 16:10, 21:9 and 32:9 fill the whole screen, nothing stretched.
 - **Smooth on lower-end PCs too:** no first-time stutters, and a GTX 1060 with an i7-8700 holds 60 fps.
 - **Matches load in about 15 seconds** instead of over a minute.
