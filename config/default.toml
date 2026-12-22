@@ -1,3 +1,14 @@
+# Speed: registers that never leave a function become local variables, which the compiler can keep in
+# real CPU registers instead of memory. The few functions that do share such registers are listed in
+# share_registers.toml.
+skip_lr = true
+ctr_as_local = true
+xer_as_local = true
+reserved_as_local = true
+cr_as_local = true
+non_argument_as_local = true
+non_volatile_as_local = true
+
 # Codegen fixes for SvR 2010's default.xex (included from svr2010_manifest.toml [entrypoint]).
 # Starts empty: every address in 2009's file (config/reference_2009/) is 2009-only. Hooks are added
 # as the 2010 addresses are found (60 fps, frame swap, loading).
@@ -118,3 +129,10 @@ registers = []
 0x82A8CE60 = {}
 0x82A8CE88 = {}
 0x82A8CEA0 = {}
+
+# The movie player's background loader (sub_82B36FC0) about to start its loop over: it rests a moment
+# (src/movie_loader.cpp), so a movie filling its buffer doesn't keep a processor core busy.
+[[midasm_hook]]
+name = "SvrMovieLoaderTurnHook"
+address = 0x82B37120
+registers = []

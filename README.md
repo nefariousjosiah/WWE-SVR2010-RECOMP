@@ -11,7 +11,7 @@ to run well on today's hardware.
 > disc. None of the disc's files are in this project or its downloads, and it does not condone
 > piracy: please buy the game.
 >
-> **Version 3.0.1, still updated.** Run into a problem?
+> **Version 3.1, still updated.** Run into a problem?
 > [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2010-RECOMP/issues) with `game.log` from
 > the game's folder, your graphics card and a screenshot.
 
@@ -39,7 +39,7 @@ to run well on today's hardware.
   The console's edge blur is off for a sharp image (a setting). SvR 2010 has no depth of field
   during matches, unlike SvR 2008, so the crowd is sharp either way: the **Background blur** setting
   only affects the few places outside matches where the game uses it.
-- **Wide screens (experimental):** 16:10, 21:9 and 32:9 fill the whole screen, nothing stretched.
+- **Wide screens:** 16:10, 21:9 and 32:9 fill the whole screen, nothing stretched.
 - **Smooth on lower-end PCs too:** no first-time stutters, and a GTX 1060 with an i7-8700 holds 60 fps.
 - **Matches load in about 15 seconds** instead of over a minute.
 - **Play in your language:** English, Español, Français, Deutsch or Italiano.
@@ -62,6 +62,7 @@ to run well on today's hardware.
 
 ## Recent updates
 
+- **v3.1:** Much lower CPU use: less than half of what it was in entrances and matches.
 - **v3.0.1:** The settings menu's help text is easier to read.
 - **v3.0:** PlayStation and keyboard button prompts in the menus, loading tips and matches; a new
   **Controls** page where you set your own keys; the intros can be skipped.
@@ -108,7 +109,7 @@ ID `518DE415`, about 7.3 GB).
 - **Unlock everything:** every superstar, arena, attire and other reward is available. Best treated
   as permanent: switching it off brings back your own progress, but rewards you earn while it's on
   are not saved. DLC you haven't added stays out.
-- **Screen shape (experimental):** 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide).
+- **Screen shape:** 16:10 (Steam Deck, many laptops), 21:9 and 32:9 (ultrawide).
   The whole game fills the screen: matches, entrances and cutscenes show more of the arena, nothing
   stretched; menu backgrounds reach the edges while text and panels keep their shape.
 - **Controls:** **Button prompts** (Auto shows the buttons of what you're playing with, or always
@@ -166,7 +167,7 @@ The Windows release runs through Proton, Steam's compatibility layer: 720p at 60
 - **Settings:** press **View + Menu** together. To use a back button instead: the game's
   *Controller settings* > *Edit Layout* > *Back Grip Buttons* > **L4** > *Keyboard* > **F1**.
 - **Black bars:** the game is 16:9 and the Deck's screen 16:10; *Screen shape* > *16:10* in the
-  settings menu fills it without stretching (experimental), *Stretch to fill* by stretching.
+  settings menu fills it without stretching, *Stretch to fill* by stretching.
 - **Quit** with the Steam button > *Exit game*. You can rename the shortcut (*WWE SmackDown vs. Raw
   2010*) and set its artwork in its properties.
 
