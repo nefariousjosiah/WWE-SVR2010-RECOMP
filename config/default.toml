@@ -136,3 +136,10 @@ registers = []
 name = "SvrMovieLoaderTurnHook"
 address = 0x82B37120
 registers = []
+
+# SvR 2010's camera for when somebody is outside the ring (sub_82585710, r27) has decided whether it
+# has a view (r29): src/ringside_camera.cpp can answer no, so the match camera carries on.
+[[midasm_hook]]
+name = "SvrRingsideCameraHook"
+address = 0x82585928
+registers = ["r27", "r29"]

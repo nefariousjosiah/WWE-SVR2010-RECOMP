@@ -11,7 +11,7 @@ to run well on today's hardware.
 > disc. None of the disc's files are in this project or its downloads, and it does not condone
 > piracy: please buy the game.
 >
-> **Version 3.1, still updated.** Run into a problem?
+> **Version 3.2, still updated.** Run into a problem?
 > [Open an issue](https://github.com/nefariousjosiah/WWE-SVR2010-RECOMP/issues) with `game.log` from
 > the game's folder, your graphics card and a screenshot.
 
@@ -43,6 +43,8 @@ to run well on today's hardware.
 - **Smooth on lower-end PCs too:** no first-time stutters, and a GTX 1060 with an i7-8700 holds 60 fps.
 - **Matches load in about 15 seconds** instead of over a minute.
 - **Play in your language:** English, Español, Français, Deutsch or Italiano.
+- **The old ringside camera:** SvR 2010 cuts to a view from far away when you leave the ring. The
+  **Ringside camera** setting keeps the match camera on you instead, like SvR 2007 and 2008.
 - **Unlock everything** with one setting: every superstar, arena, attire and other reward.
 - **Your own entrance music** ([User Playlist](#your-own-entrance-music-user-playlist)) and
   **your own DLC** ([DLC](#dlc-optional)).
@@ -62,6 +64,8 @@ to run well on today's hardware.
 
 ## Recent updates
 
+- **v3.2:** New **Ringside camera** setting: the camera stays with you when you leave the ring, like
+  in SvR 2007 and 2008, instead of cutting to a view from far away.
 - **v3.1:** Much lower CPU use: less than half of what it was in entrances and matches.
 - **v3.0.1:** The settings menu's help text is easier to read.
 - **v3.0:** PlayStation and keyboard button prompts in the menus, loading tips and matches; a new
@@ -101,11 +105,17 @@ ID `518DE415`, about 7.3 GB).
 
 - **The settings menu:** resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto,
   Direct3D 12, Vulkan), fullscreen or window, 60 or 30 fps, **Screen shape**, **Edge blur**,
-  **Background blur**, FPS counter, sound, **Language**, **Unlock everything**, **Intros**,
+  **Background blur**, **Ringside camera**, FPS counter, sound, **Language**, **Unlock everything**, **Intros**,
   **Controls** (button prompts, keyboard and mouse, controllers), CPU priority and updates. Saved in
   `svr2010.toml`.
 - **Language:** the game's text and menus in English, Español, Français, Deutsch or Italiano (the
   commentary is English only, as on the disc). Pick one and press A twice to restart straight into it.
+- **Ringside camera:** in some match types (a normal one on one, for example) SvR 2010 cuts to a view
+  from far away when someone is outside the ring. **Classic** stays on the camera you have in the ring,
+  like SvR 2007 and 2008. It changes at once, even in the middle of a match. Near the front barricade
+  the crowd and their signs can get in the picture.
+
+  <img src="docs/ringside-camera.jpg" width="720" alt="Outside the ring with SvR 2010's own camera and with the classic one">
 - **Unlock everything:** every superstar, arena, attire and other reward is available. Best treated
   as permanent: switching it off brings back your own progress, but rewards you earn while it's on
   are not saved. DLC you haven't added stays out.
@@ -373,7 +383,7 @@ REX_HOOK_RAW(sub_826D9B80) {
 **Stepping in at one instruction.** An entry in [`config/default.toml`](config/default.toml) names an
 address, a C++ function and the registers it gets. The code generator puts the call there. The function
 can change the registers, and an entry can also make the game return or jump when it answers `true`.
-This game has 16 of these:
+This game has 17 of these:
 
 | Hook | At | File | What it does |
 |---|---|---|---|
@@ -391,6 +401,7 @@ This game has 16 of these:
 | `SvrSkipIntrosNoticeHook` | `0x8228D73C` | [skip_intros.cpp](src/skip_intros.cpp) | Lets the notice screen end early |
 | `SvrSkipIntrosLogoHook` | `0x8228D0F8` | [skip_intros.cpp](src/skip_intros.cpp) | Skips the logo movie's scene |
 | `SvrSkipIntrosTitleHook` | `0x8228C2D0` | [skip_intros.cpp](src/skip_intros.cpp) | Logs when the title screen first appears |
+| `SvrRingsideCameraHook` | `0x82585928` | [ringside_camera.cpp](src/ringside_camera.cpp) | Keeps the match camera outside the ring |
 | `SvrMovieLoaderTurnHook` | `0x82B37120` | [movie_loader.cpp](src/movie_loader.cpp) | Rests the movie loader between bursts |
 
 </details>
@@ -572,6 +583,26 @@ bool SvrDeadObjectCallHook(PPCRegister& r8) {
 It's a good example of reading C++ back out of machine code: a virtual call is "load the vtable, load a
 slot, `mtctr`, `bctrl`", and all of that is still visible in the recompiled source.
 
+#### The ringside camera
+
+SvR 2010's match camera still follows everyone from one side, in the ring and outside it, like SvR 2007
+and 2008. In some match types a second camera sits on top of it and is asked first every frame
+(`sub_82585710`). It checks who is outside the ring, and if someone is, its far view wins.
+[`ringside_camera.cpp`](src/ringside_camera.cpp) hooks the place where it has just decided:
+
+```cpp
+void SvrRingsideCameraHook(PPCRegister& r27, PPCRegister& r29) {
+  if (!REXCVAR_GET(svr_classic_ringside))
+    return;
+  r29.u64 = 0;                                              // it has no view
+  bd::mem::store<uint32_t>(r27.u32 + 0x14, 0xFFFFFFFF);     // and no kind of view picked
+}
+```
+
+That's what it finds when nobody is outside, so the game goes on with the match camera by itself, and
+puts everything back if the far view was up. SvR 2009's close-up is still in 2010's code too, but the
+game never uses it.
+
 </details>
 
 <details>
@@ -615,6 +646,7 @@ the Steam Deck, which it recognises by Wine's `wine_get_version`.
 | [`src/widescreen.cpp`](src/widescreen.cpp) | The camera on wide and tall screens |
 | [`src/skip_intros.cpp`](src/skip_intros.cpp) | Skip intros |
 | [`src/unlock_all.cpp`](src/unlock_all.cpp) | Unlock everything |
+| [`src/ringside_camera.cpp`](src/ringside_camera.cpp) | The match camera outside the ring |
 | [`src/crash_guards.cpp`](src/crash_guards.cpp) | Guards for crashes in the game's own code |
 | [`src/pad_icons.cpp`](src/pad_icons.cpp) | Button pictures for your controller |
 | [`src/key_glyphs.cpp`](src/key_glyphs.cpp) | Key pictures for the keyboard |

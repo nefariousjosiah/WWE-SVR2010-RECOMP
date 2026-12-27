@@ -4,7 +4,7 @@
 
 cmake_minimum_required(VERSION 3.25)
 # The release version (shown in the in-game settings menu; package_release.ps1 uses it too).
-project(svr2010 VERSION 3.1 LANGUAGES CXX)
+project(svr2010 VERSION 3.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,7 @@ set(SVR2010_SOURCES
     src/unlock_all.cpp
     src/crash_guards.cpp
     src/skip_intros.cpp
+    src/ringside_camera.cpp
     src/pad_icons.cpp
     src/key_glyphs.cpp
     src/updater.cpp
