@@ -66,6 +66,7 @@ run well on today's hardware. Mods are up to you ([Mods](#mods)).
 
 ## Recent updates
 
+- **v3.4:** New **Exit game** in the settings menu (**F1**): hold it to close the game.
 - **v3.3:** **Mods:** a `mods` folder, and a Mods page (**F5**) to switch each one on or off
   ([Mods](#mods)).
 - **v3.2:** New **Ringside camera** setting: the camera stays with you when you leave the ring, like
@@ -110,8 +111,14 @@ ID `518DE415`, about 7.3 GB).
 - **The settings menu:** **Mods**, resolution (Auto, 480p, 720p, 1080p, 1440p, 4K, 8K), graphics API (Auto,
   Direct3D 12, Vulkan), fullscreen or window, 60 or 30 fps, **Screen shape**, **Edge blur**,
   **Background blur**, **Ringside camera**, FPS counter, sound, **Language**, **Unlock everything**, **Intros**,
-  **Controls** (button prompts, keyboard and mouse, controllers), CPU priority and updates. Saved in
+  **Controls** (button prompts, keyboard and mouse, controllers), CPU priority, updates and **Exit game**. Saved in
   `svr2010.toml`.
+- **Exit game:** at the bottom of the settings menu. Hold A, Enter or the left mouse button for a
+  second and a half and the game closes; a short press does nothing, so you can't quit by accident. If
+  the game is saving at that moment, the save is finished first.
+
+  <img src="docs/exit-game.png" width="440" alt="Exit game in the settings menu, half way through the hold">
+
 - **Language:** the game's text and menus in English, Español, Français, Deutsch or Italiano (the
   commentary is English only, as on the disc). Pick one and press A twice to restart straight into it.
 - **Ringside camera:** in some match types (a normal one on one, for example) SvR 2010 cuts to a view
